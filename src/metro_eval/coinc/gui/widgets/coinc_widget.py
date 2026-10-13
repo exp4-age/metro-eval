@@ -167,8 +167,8 @@ class CoincWidget(QtWidgets.QWidget):
             height=0,
             x0=self.xe[:-1],
             x1=self.xe[1:],
-            pen=pg.mkPen("#0868ac"),
-            brush=pg.mkBrush("#f0f9e8"),
+            pen=None,
+            brush=pg.mkBrush("#43a2ca"),
         )
         self.plot_x.addItem(self.hist_x)
 
@@ -183,8 +183,8 @@ class CoincWidget(QtWidgets.QWidget):
             y0=self.ye[:-1],
             y1=self.ye[1:],
             x0=0,
-            pen=pg.mkPen("#0868ac"),
-            brush=pg.mkBrush("#f0f9e8"),
+            pen=None,
+            brush=pg.mkBrush("#43a2ca"),
         )
         self.plot_y.addItem(self.hist_y)
 
@@ -376,8 +376,8 @@ class SpecWidget(QtWidgets.QWidget):
             height=0,
             x0=self.xe[:-1],
             x1=self.xe[1:],
-            pen=pg.mkPen("#0868ac"),
-            brush=pg.mkBrush("#f0f9e8"),
+            pen=None,
+            brush=pg.mkBrush("#43a2ca"),
         )
         self.plot.addItem(self.hist)
 
