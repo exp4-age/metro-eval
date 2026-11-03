@@ -138,6 +138,26 @@ class Spectrum:
 
         return hist, err
 
+    def pos(self):
+        xy = self.anode.process(self.data)
+
+        # apply y roi filter
+        if self._y_min:
+            xy = xy[xy[:, 1] > self._y_min]
+        if self._y_max:
+            xy = xy[xy[:, 1] < self._y_max]
+
+        # apply x roi filter
+        xe = self.bin_edges()
+        if self._x_min_idx:
+            x_min = xe[self._x_min_idx]
+            xy = xy[xy[:, 0] > x_min]
+        if self._x_max_idx:
+            x_max = xe[self._x_max_idx]
+            xy = xy[xy[:, 0] < x_max]
+
+        return xy
+
 
 def sum_spectra(
     spectra: list[callable],
