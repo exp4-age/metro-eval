@@ -59,11 +59,7 @@ def read_scan(file_path, coincKeys = None, verbalize=True) -> ScanData:
         for step in base_group.keys():
             if step == "by_idx":
                 continue
-<<<<<<< HEAD:src/metro_eval/coinc/file_handler.py
-            data_dict = {}
-=======
             if verbalize: print(step)
->>>>>>> 9f1afac4b839591a0135cd5b7460e2868c1f06b4:src/metro_eval/coinc/io/file_handler.py
             if coincKeys == None:
                 keyList = list(base_group[step].keys())
             else:
