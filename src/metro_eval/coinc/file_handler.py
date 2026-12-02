@@ -55,8 +55,6 @@ def read_scan(file_path, coincKeys = None) -> ScanData:
     with h5py.File(file_path, 'r') as f:
         base_group = f['0']
         for step in base_group.keys():
-            if step == "by_idx":
-                continue
             data_dict = {}
             if coincKeys == None:
                 coincKeys = list(base_group[step].keys())
