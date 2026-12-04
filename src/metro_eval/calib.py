@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
     from numpy.typing import NDArray
 
 
-type Converter = Callable[[NDArray[np.float64], float, float], NDArray[np.float64]]
+type Converter = Callable[
+    [NDArray[np.float64], float, float], NDArray[np.float64]
+]
+
 
 def wavelength_converter(
     lines_per_mm: int = 1200,
