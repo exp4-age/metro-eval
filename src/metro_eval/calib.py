@@ -7,14 +7,17 @@ import numpy as np
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from numpy.typing import NDArray
 
+
+type Converter = Callable[[NDArray[np.float64], float, float], NDArray[np.float64]]
 
 def wavelength_converter(
     lines_per_mm: int = 1200,
     focal_length: float = 1000.0,
     angle_of_incidence: float = 7.5,
-) -> tuple[callable, callable]:
+) -> tuple[Converter, Converter]:
     """Return functions to convert between detector positions and wavelengths.
 
     Parameters

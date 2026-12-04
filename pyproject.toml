@@ -12,7 +12,7 @@ description = "Evaluation utilities for metro data"
 readme = "README.rst"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Development Status :: 3 - Alpha",
@@ -32,9 +32,6 @@ dependencies = [
 metro-eval = "metro_eval.__main__:main"
 
 [project.optional-dependencies]
-dev = [
-    "ruff>=0.11.11",
-]
 docs = [
     "jupyter>=1.1.1",
     "matplotlib>=3.10.8",
@@ -65,3 +62,9 @@ line-length = 79
 
 [tool.ruff.lint]
 select = ["E", "E7", "E9", "F", "A", "B"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.11.11",
+    "ty>=1.1.0",
+]

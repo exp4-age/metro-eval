@@ -5,14 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
+
 import h5py
 import numpy as np
 from astropy.table import Row, Table, TableAttribute
 
-from typing import TYPE_CHECKING
-
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+
     from numpy.typing import NDArray
 
 __all__ = [
@@ -63,6 +64,7 @@ class RunTable(Table):
     >>> rt.attach_data("path/to/data_dir")
 
     """
+
     # a Row object is returned when a Table object is indexed with an
     # integer or when iterating over a table
     Row = MetroRun
@@ -93,7 +95,7 @@ class RunTable(Table):
             errmsg = f"{data_dir} is not a directory"
             raise NotADirectoryError(errmsg)
 
-        for num, in self.iterrows("num"):
+        for (num,) in self.iterrows("num"):
             for match in path.rglob(f"{num}*.h5"):
                 self._data[num] = MetroData(num=num, path=match)
                 break  # attach the first match
@@ -115,14 +117,10 @@ class MetroData:
 
     """
 
-    num: str = field(default=None)
-    path: Path = field(default=".", repr=False)
+    num: str | None = field(default=None)
+    path: Path | str = field(default=".", repr=False)
 
     def __post_init__(self):
-        if not isinstance(self.path, (Path, str)):
-            errmsg = f"Expected Path or str, got {type(self.path)}"
-            raise TypeError(errmsg)
-
         path = Path(self.path)
         if path.is_file() and path.suffix == ".h5":
             object.__setattr__(self, "path", path.resolve())
@@ -208,10 +206,7 @@ class MetroData:
             return list(self._steps(h5f, scan_idx))
 
     def _channels(
-        self,
-        h5f: h5py.File,
-        scan_idx: int,
-        step: str | int
+        self, h5f: h5py.File, scan_idx: int, step: str | int
     ) -> Iterator[str]:
         scan_key = str(scan_idx)
         if scan_key not in h5f:
@@ -296,7 +291,9 @@ class MetroData:
 
             return read_dset(h5f[scan_key][step_key], channel)
 
-    def read_steps(self, scan_idx: int = 0) -> Iterator[tuple[str, callable]]:
+    def read_steps(
+        self, scan_idx: int = 0
+    ) -> Iterator[tuple[str, Callable[[str], NDArray]]]:
         """Iterator over steps for the given scan.
 
         Keeps the hdf5 file open while iterating over the steps to avoid
@@ -322,7 +319,7 @@ class MetroData:
                 yield step_val, reader
 
 
-def read_dset(h5g: h5py.Group, key: str):
+def read_dset(h5g: h5py.Group, key: str) -> NDArray:
     if key not in h5g:
         errmsg = f"Dataset {key} not found"
         raise KeyError(errmsg)

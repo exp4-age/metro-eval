@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-import numpy as np
-
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 if TYPE_CHECKING:
-    from numpy.typing import NDArray
+    from numpy.typing import ArrayLike, NDArray
 
 __all__ = [
     "anodes",
@@ -20,6 +20,10 @@ __all__ = [
     "DldAnodeUW",
     "DldAnodeVW",
 ]
+
+
+type QuadT = tuple[int, int, int, int]
+type HexT = tuple[int, int, int, int, int, int]
 
 
 @dataclass(frozen=True)
@@ -34,13 +38,18 @@ class PositionAnode:
         scale = (scale_x, scale_y)
     offset: [float, float]
         offset = (offset_x, offset_y)
+    roi: [[float, float], [float, float]]
+        roi = ((x_min, x_max), (y_min, y_max))
 
     """
 
     rotation: int | float
     scale: tuple[float, float]
     offset: tuple[float, float]
+    channels: tuple[int, ...] = field(default=(0, 1), repr=False)
     roi: tuple[tuple[float, float], tuple[float, float]] | None = None
+    transform_matrix: NDArray[np.float64] = field(init=False, repr=False)
+    offset_vector: NDArray[np.float64] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         t = np.deg2rad(self.rotation, dtype=np.float64)
@@ -62,23 +71,42 @@ class PositionAnode:
         object.__setattr__(self, "transform_matrix", transform)
         object.__setattr__(self, "offset_vector", offset)
 
-    def process(self, rows: NDArray) -> NDArray:
-        """Rotate, scale and shift the x, y coordinates.
+    def process(self, data: ArrayLike) -> NDArray[np.float64]:
+        """Process, rotate, scale and shift the delay-line data.
 
-        This is called by all anodes after conversion to
-        x, y coordinates.
+        If a region of interest is set for the anode, it is applied
+        after the processing.
+
+        The rotation, scaling and shifting is the same for all
+        anodes. The conversion from delay-line timings to x and y
+        positions is handled by each anode type's `to_pos`.
+
+        Parameters
+        ----------
+        data: array_like
+            2d array containing the delay-line data.
 
         """
-        rows = rows[:, :2] - 0.5
-        rows = rows.dot(self.transform_matrix) + self.offset_vector
+        data = np.asarray(data, dtype=np.float64)
+
+        assert data.ndim == 2
+        assert max(self.channels) < data.shape[1]
+
+        xy = self.to_pos(data)
+
+        xy = xy - 0.5
+        xy = xy.dot(self.transform_matrix) + self.offset_vector
 
         if self.roi is not None:
-            x, y = rows[:, 0], rows[:, 1]
+            x, y = xy[:, 0], xy[:, 1]
             (xmin, xmax), (ymin, ymax) = self.roi
             mask = (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
-            return rows[mask]
+            return xy[mask]
         else:
-            return rows
+            return xy
+
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        return data[:, self.channels]
 
 
 @dataclass(frozen=True)
@@ -91,17 +119,18 @@ class WsaAnode(PositionAnode):
     offset_a: float = 0
     offset_b: float = 0
     offset_c: float = 0
+    channels: tuple[int, int, int] = field(default=(0, 1, 2), repr=False)
 
-    def process(self, rows):
-        a = self.scale_a * rows[:, 0] + self.offset_a
-        b = self.scale_b * rows[:, 1] + self.offset_b
-        abc = a + b + self.scale_c * rows[:, 2] + self.offset_c
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        a = self.scale_a * data[:, self.channels[0]] + self.offset_a
+        b = self.scale_b * data[:, self.channels[1]] + self.offset_b
+        abc = a + b + self.scale_c * data[:, self.channels[2]] + self.offset_c
 
         pos = np.empty((a.shape[0], 2), dtype=np.float64)
         pos[:, 0] = a / abc
         pos[:, 1] = b / abc
 
-        return super().process(pos)
+        return pos
 
 
 @dataclass(frozen=True)
@@ -121,41 +150,24 @@ class DldAnodeXY(DldAnode):
     """DLD anode for the xy mode in metro and a Roentdek OpenFace
     quad delay-line detector.
 
-    Parameters
-    ----------
-    angle: int or float
-        Rotation of detector.
-
     """
 
     scale: tuple[float, float] = (5e-6, 5e-6)
+    channels: QuadT = field(default=(0, 1, 2, 3), repr=False)
 
-    def process(self, rows: NDArray) -> NDArray:
-        """Processes the raw data probably found in dld_rd#raw.
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        n_rows, n_cols = data.shape
+        assert max(self.channels) < n_cols
 
-        Parameters
-        ----------
-        rows: np.ndarray, shape (N,4)
-            Raw data from the detector.
+        pos = np.empty((n_rows, 2), dtype=np.float64)
+        pos[:, 0] = data[:, self.channels[0]] - data[:, self.channels[1]]
+        pos[:, 1] = data[:, self.channels[2]] - data[:, self.channels[3]]
 
-        Returns
-        -------
-        pos: np.ndarray, shape (N,2)
-            Processed data in form of xy values.
-
-        """
-        x = rows[:, 0] - rows[:, 1]
-        y = rows[:, 2] - rows[:, 3]
-
-        # TODO optimize calibration, the factor 1.06 is just by eye for now;
+        # TODO: optimize calibration, the factor 1.06 is just by eye for now;
         # also, a cross correction should be done (software or hardware)
-        ratio_xy = 1.06
+        np.multiply(pos[:, 1], 1.06, out=pos[:, 1])
 
-        pos = np.empty((x.shape[0], 2), dtype=np.float64)
-        pos[:, 0] = x
-        pos[:, 1] = y * ratio_xy
-
-        return super().process(pos)
+        return pos
 
 
 @dataclass(frozen=True)
@@ -163,85 +175,77 @@ class DldAnodeUVW(DldAnode):
     """Anode used with the uvw mode in metro and a Roentdek Hex
     delay-line detector.
 
-    Parameters
-    ----------
-    angle: int or float
-        Rotation of detector.
-
     """
 
-    def process(self, rows: NDArray) -> NDArray:
-        """Processes the raw data probably found in dld_rd#raw.
+    channels: HexT = field(default=(0, 1, 2, 3, 4, 5), repr=False)
 
-        Parameters
-        ----------
-        rows: np.ndarray, shape (N,6)
-            Raw data from the detector.
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        n_rows, n_cols = data.shape
+        assert max(self.channels) < n_cols
 
-        Returns
-        -------
-        pos: np.ndarray, shape (N,2)
-            Processed data in form of xy values.
+        u = data[:, self.channels[0]] - data[:, self.channels[1]]
+        v = data[:, self.channels[2]] - data[:, self.channels[3]]
+        w = data[:, self.channels[4]] - data[:, self.channels[5]]
 
-        """
-        u = rows[:, 0] - rows[:, 1]
-        v = rows[:, 2] - rows[:, 3]
-        w = rows[:, 4] - rows[:, 5]
-
-        pos = np.empty((u.shape[0], 2), dtype=np.float64)
+        pos = np.empty((n_rows, 2), dtype=np.float64)
         pos[:, 0] = (2 * u - v - w) / 3
         pos[:, 1] = (v - w) / np.sqrt(3)
 
-        return super().process(pos)
+        return pos
 
 
 @dataclass(frozen=True)
 class DldAnodeUV(DldAnode):
-    def process(self, rows):
-        u = rows[:, 0] - rows[:, 1]
-        v = rows[:, 2] - rows[:, 3]
+    channels: QuadT = field(default=(0, 1, 2, 3), repr=False)
 
-        pos = np.empty((u.shape[0], 2), dtype=np.float64)
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        n_rows, n_cols = data.shape
+        assert max(self.channels) < n_cols
+
+        u = data[:, self.channels[0]] - data[:, self.channels[1]]
+        v = data[:, self.channels[2]] - data[:, self.channels[3]]
+
+        pos = np.empty((n_rows, 2), dtype=np.float64)
         pos[:, 0] = u
         pos[:, 1] = (u + 2 * v) / np.sqrt(3)
 
-        return super().process(pos)
+        return pos
 
 
 @dataclass(frozen=True)
 class DldAnodeUW(DldAnode):
-    def process(self, rows):
-        if rows.shape[1] >= 6:
-            u = rows[:, 0] - rows[:, 1]
-            w = rows[:, 4] - rows[:, 5]
+    channels: QuadT = field(default=(0, 1, 4, 5), repr=False)
 
-        else:
-            u = rows[:, 0] - rows[:, 1]
-            w = rows[:, 2] - rows[:, 3]
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        n_rows, n_cols = data.shape
+        assert max(self.channels) < n_cols
 
-        pos = np.empty((u.shape[0], 2), dtype=np.float64)
+        u = data[:, self.channels[0]] - data[:, self.channels[1]]
+        w = data[:, self.channels[2]] - data[:, self.channels[3]]
+
+        pos = np.empty((n_rows, 2), dtype=np.float64)
         pos[:, 0] = u
         pos[:, 1] = -(u + 2 * w) / np.sqrt(3)
 
-        return super().process(pos)
+        return pos
 
 
 @dataclass(frozen=True)
 class DldAnodeVW(DldAnode):
-    def process(self, rows):
-        if rows.shape[1] >= 6:
-            v = rows[:, 2] - rows[:, 3]
-            w = rows[:, 4] - rows[:, 5]
+    channels: QuadT = field(default=(2, 3, 4, 5), repr=False)
 
-        else:
-            v = rows[:, 0] - rows[:, 1]
-            w = rows[:, 2] - rows[:, 3]
+    def to_pos(self, data: NDArray[np.float64]) -> NDArray[np.float64]:
+        n_rows, n_cols = data.shape
+        assert max(self.channels) < n_cols
 
-        pos = np.empty((v.shape[0], 2), dtype=np.float64)
+        v = data[:, self.channels[0]] - data[:, self.channels[1]]
+        w = data[:, self.channels[2]] - data[:, self.channels[3]]
+
+        pos = np.empty((n_rows, 2), dtype=np.float64)
         pos[:, 0] = -v - w
         pos[:, 1] = (v - w) / np.sqrt(3)
 
-        return super().process(pos)
+        return pos
 
 
 anodes = {
