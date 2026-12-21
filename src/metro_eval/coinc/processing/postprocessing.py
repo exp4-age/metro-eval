@@ -26,13 +26,21 @@ def overlap(array, repetition_time, ROI_first, ROI_last,
 
     # First-particle TOF (used for bunch assignment)
     if array.ndim == 1:
-        tof0 = array
+        fastest = array
     else:
-        tof0 = array[:, 0]
+        fastest = array[:, 0]
 
     max_time = np.max(array)
     if verbalize:
         print(f"Data max time: {max_time:.1f}ns → auto window [0, {max_time:.1f}]")
+
+
+    # get the column of the last electron
+    if array.ndim == 1:
+            slowest = array
+    else:
+        particle_cols = slice(0, -nPhotons) if nPhotons > 0 else slice(None)
+        slowest = np.max(array[:, particle_cols], axis=1)
 
     # -------------------------
     # 1. Compute bunch index ONCE for each row
@@ -43,13 +51,32 @@ def overlap(array, repetition_time, ROI_first, ROI_last,
     #   Analogously, the further bunches are indexed.
     # -------------------------
     
-    offset_ROI_first = 0 # default value for the start of a bunch (no offset in time)
+
+    ROI_first_span = (ROI_first[1]-ROI_first[0])
+    ROI_last_span = (ROI_last[1]-ROI_last[0])
+
+    if ROI_first_span > repetition_time and ROI_last_span < repetition_time:
+        '''mode = "horizontal"'''
+
+        bunch_index = ((slowest-ROI_last[0]) // repetition_time).astype(np.int64)
+        bunch_offset = bunch_index * repetition_time
+                
+    elif ROI_first_span < repetition_time and ROI_last_span > repetition_time:
+        '''mode = "vertical"'''
     
-    if ROI_first:
-        offset_ROI_first = ROI_first[0]
+        bunch_index = ((fastest-ROI_first[0]) // repetition_time).astype(np.int64)
+        bunch_offset = bunch_index * repetition_time
+
+    elif ROI_first_span < repetition_time and ROI_last_span < repetition_time:
+        '''mode = "contained"'''
+
+        bunch_index = ((fastest-ROI_first[0]) // repetition_time).astype(np.int64)
+        bunch_offset = bunch_index * repetition_time
+
+    else:
+        print("Overlap could not be performed")
+        return array
     
-    bunch_index = ((tof0-offset_ROI_first) // repetition_time).astype(np.int64)
-    bunch_offset = bunch_index * repetition_time
 
     # Discard bunches that would exceed max_time (first bunch has index 0 -> bunch_offset=0)
     valid_bunch = bunch_offset + ROI_last[1] <= max_time
@@ -59,13 +86,10 @@ def overlap(array, repetition_time, ROI_first, ROI_last,
     #   The slowest electron (we exclude photons here), is masked for the 
     #   ROI_last.
     # -------------------------
-    if array.ndim == 1:
-        slowest = array
-    else:
-        particle_cols = slice(0, -nPhotons) if nPhotons > 0 else slice(None)
-        slowest = np.max(array[:, particle_cols], axis=1)
+    
 
     slow_mask = slowest <= (ROI_last[1] + bunch_offset)
+    slow_mask &= slowest >= (ROI_last[0] + bunch_offset)
 
     # -------------------------
     # 3. First-particle filter (ROI_first)
@@ -73,8 +97,8 @@ def overlap(array, repetition_time, ROI_first, ROI_last,
     if ROI_first is not None:
         lower, upper = ROI_first
         ROI_first_mask = (
-            (tof0 >= lower + bunch_offset) &
-            (tof0 <= upper + bunch_offset)
+            (fastest >= lower + bunch_offset) &
+            (fastest <= upper + bunch_offset)
         )
     else:
         ROI_first_mask = True
