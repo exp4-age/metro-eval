@@ -32,14 +32,20 @@ def get_keys(file_path):
     
     keys = []
     with h5py.File(file_path, 'r') as f:
-        base_group = f['0/0.0']
+        if '0.0' in f['0']:
+            base_group = f['0/0.0']
+        else:
+            base_group = f['0/by_idx/0']
         keys = list(base_group.keys())
         
     return keys
 
 def read_coinc(file_path, key):
     with h5py.File(file_path, 'r') as f:
-        base_group = f['0/0.0']
+        if '0.0' in f['0']:
+            base_group = f['0/0.0']
+        else:
+            base_group = f['0/by_idx/0']
         if key in base_group:
             data = base_group[key][()]
             data = np.asarray(data) * 0.025
